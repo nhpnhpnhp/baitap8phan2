@@ -1,0 +1,4 @@
+# Copy this file to .runtime/db.properties and fill in your SQL Server credentials.
+spring.datasource.url=jdbc:sqlserver://localhost:1433;databaseName=product_category_graphql_db;encrypt=false;trustServerCertificate=true
+spring.datasource.username=sa
+spring.datasource.password=YOUR_PASSWORD

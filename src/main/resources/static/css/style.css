@@ -1,0 +1,15 @@
+body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background-color: #f8f9fa;
+}
+
+.student-avatar {
+    width: 42px;
+    height: 42px;
+    object-fit: cover;
+    object-position: top center;
+    border: 2px solid #ffffff;
+}
+

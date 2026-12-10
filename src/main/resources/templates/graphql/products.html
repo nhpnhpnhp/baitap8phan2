@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="vi"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head>
+    <title>Quản lý Product (GraphQL)</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Quản lý Product (GraphQL + AJAX)</h1>
+            <p class="text-muted mb-0">Tìm kiếm, phân trang và CRUD Product qua endpoint <code>POST /graphql</code>.</p>
+        </div>
+        <button type="button" class="btn btn-success" onclick="openCreateProductGqlModal()">+ Thêm Product (GraphQL)</button>
+    </div>
+
+    <div id="gqlProductAlert" class="alert d-none" role="alert"></div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form id="gqlProductSearchForm" class="row g-2 align-items-end">
+                <div class="col-md-7">
+                    <label for="gqlProdKeyword" class="form-label fw-medium">Tìm kiếm Product</label>
+                    <input type="text" id="gqlProdKeyword" class="form-control" placeholder="Nhập tên Product...">
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">Tìm kiếm</button>
+                </div>
+                <div class="col-auto">
+                    <button type="button" id="gqlProdResetBtn" class="btn btn-outline-secondary">Xóa lọc</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Tên sản phẩm</th>
+                    <th>Category</th>
+                    <th>Giá</th>
+                    <th>SL</th>
+                    <th>Giảm (%)</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+                </thead>
+                <tbody id="gqlProductBody"></tbody>
+            </table>
+        </div>
+        <div id="gqlProductEmpty" class="p-4 text-center text-muted d-none">
+            Không tìm thấy Product phù hợp.
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+        <span class="text-muted small">
+            Tổng: <strong id="gqlProdTotal">0</strong> bản ghi | Trang <strong id="gqlProdPageInfo">0/0</strong>
+        </span>
+        <ul class="pagination pagination-sm mb-0" id="gqlProdPagination"></ul>
+    </div>
+
+    <!-- Modal Thêm / Sửa Product -->
+    <div class="modal fade" tabindex="-1" id="gqlProductModal" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <form id="gqlProductForm">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="gqlProductModalTitle">Thêm Product</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="gqlProductModalError" class="alert alert-danger d-none py-2 small"></div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="gql_p_name" class="form-label fw-medium">Tên sản phẩm <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="gql_p_name" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="gql_p_category" class="form-label fw-medium">Category <span class="text-danger">*</span></label>
+                                <select class="form-select" id="gql_p_category" required></select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="gql_p_price" class="form-label fw-medium">Đơn giá <span class="text-danger">*</span></label>
+                                <input type="number" step="0.01" min="0" class="form-control" id="gql_p_price" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="gql_p_qty" class="form-label fw-medium">Số lượng <span class="text-danger">*</span></label>
+                                <input type="number" min="0" class="form-control" id="gql_p_qty" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="gql_p_discount" class="form-label fw-medium">Giảm giá (%)</label>
+                                <input type="number" step="0.1" min="0" class="form-control" id="gql_p_discount" value="0">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="gql_p_status" class="form-label fw-medium">Trạng thái</label>
+                                <select class="form-select" id="gql_p_status">
+                                    <option value="1">Hoạt động</option>
+                                    <option value="0">Khóa</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="gql_p_images" class="form-label fw-medium">Ảnh (tên file hoặc URL)</label>
+                                <input type="text" class="form-control" id="gql_p_images" placeholder="VD: laptop.png hoặc https://...">
+                            </div>
+                            <div class="col-12">
+                                <label for="gql_p_desc" class="form-label fw-medium">Mô tả</label>
+                                <textarea class="form-control" id="gql_p_desc" rows="2"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-primary">Lưu</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block layout:fragment="scripts">
+<script th:inline="javascript">
+    var contextPath = /*[[@{/}]]*/ '/';
+    if (contextPath === '/') {
+        contextPath = '';
+    } else if (contextPath.endsWith('/')) {
+        contextPath = contextPath.slice(0, -1);
+    }
+
+    var prodCurrentPage = 0;
+    var prodPageSize = 5;
+    var prodKeyword = '';
+    var editingProductId = null;
+
+    function showGqlProdAlert(type, msg) {
+        $('#gqlProductAlert').removeClass('d-none alert-success alert-danger').addClass('alert-' + type).text(msg);
+    }
+
+    function postGraphQL(query, variables) {
+        return $.ajax({
+            url: contextPath + '/graphql',
+            type: 'POST',
+            contentType: 'application/json',
+            dataType: 'json',
+            data: JSON.stringify({ query: query, variables: variables || {} })
+        });
+    }
+
+    function loadGqlCategoryOptions(selectedId) {
+        return postGraphQL('query { categories { categoryId categoryName } }', {}).done(function (res) {
+            var list = (res.data && res.data.categories) ? res.data.categories : [];
+            var select = $('#gql_p_category');
+            select.empty();
+            if (list.length === 0) {
+                select.append($('<option value="">-- Chưa có Category --</option>'));
+                return;
+            }
+            list.forEach(function (c) {
+                select.append($('<option>').val(c.categoryId).text(c.categoryName));
+            });
+            if (selectedId) {
+                select.val(String(selectedId));
+            }
+        });
+    }
+
+    function loadProductsGql(page) {
+        prodCurrentPage = page;
+        var query = 'query($keyword: String, $page: Int, $size: Int) { ' +
+            'searchProducts(keyword: $keyword, page: $page, size: $size) { ' +
+            'content { productId productName quantity unitPrice images description discount status category { categoryId categoryName } } ' +
+            'totalElements totalPages number size } }';
+
+        postGraphQL(query, { keyword: prodKeyword, page: prodCurrentPage, size: prodPageSize })
+            .done(function (res) {
+                if (res.errors && res.errors.length > 0) {
+                    showGqlProdAlert('danger', res.errors[0].message);
+                    return;
+                }
+                renderProductTable(res.data.searchProducts);
+            })
+            .fail(function (xhr) {
+                showGqlProdAlert('danger', 'Lỗi kết nối GraphQL (HTTP ' + xhr.status + ')');
+            });
+    }
+
+    function renderProductTable(pageData) {
+        var tbody = $('#gqlProductBody');
+        var empty = $('#gqlProductEmpty');
+        tbody.empty();
+
+        var list = pageData.content || [];
+        $('#gqlProdTotal').text(pageData.totalElements);
+        var displayPage = pageData.totalPages > 0 ? (pageData.number + 1) : 0;
+        $('#gqlProdPageInfo').text(displayPage + '/' + pageData.totalPages);
+
+        if (list.length === 0) {
+            empty.removeClass('d-none');
+        } else {
+            empty.addClass('d-none');
+            list.forEach(function (p) {
+                var tr = $('<tr>');
+                tr.append($('<td>').text(p.productId));
+                tr.append($('<td class="fw-semibold">').text(p.productName));
+                tr.append($('<td>').text(p.category ? p.category.categoryName : '-'));
+                tr.append($('<td class="text-primary fw-semibold">').text(Number(p.unitPrice).toLocaleString('vi-VN')));
+                tr.append($('<td>').text(p.quantity));
+                tr.append($('<td>').text(p.discount));
+                tr.append($('<td>').append(
+                    p.status === 1
+                        ? $('<span class="badge text-bg-success">Hoạt động</span>')
+                        : $('<span class="badge text-bg-secondary">Khóa</span>')
+                ));
+
+                var tdAct = $('<td class="text-end text-nowrap">');
+                var editBtn = $('<button type="button" class="btn btn-sm btn-warning me-1">Sửa</button>');
+                editBtn.on('click', function () {
+                    openEditProductGqlModal(p);
+                });
+                var delBtn = $('<button type="button" class="btn btn-sm btn-danger">Xóa</button>');
+                delBtn.on('click', function () {
+                    deleteProductGql(p.productId);
+                });
+                tdAct.append(editBtn).append(delBtn);
+                tr.append(tdAct);
+                tbody.append(tr);
+            });
+        }
+
+        renderProductPagination(pageData.number, pageData.totalPages);
+    }
+
+    function renderProductPagination(activePage, totalPages) {
+        var ul = $('#gqlProdPagination');
+        ul.empty();
+        if (totalPages <= 1) return;
+
+        for (var i = 0; i < totalPages; i++) {
+            (function (idx) {
+                var li = $('<li class="page-item">').toggleClass('active', idx === activePage);
+                var a = $('<a class="page-link" href="#"></a>').text(idx + 1);
+                a.on('click', function (e) {
+                    e.preventDefault();
+                    loadProductsGql(idx);
+                });
+                li.append(a);
+                ul.append(li);
+            })(i);
+        }
+    }
+
+    function openCreateProductGqlModal() {
+        editingProductId = null;
+        $('#gqlProductModalTitle').text('Thêm Product (GraphQL Mutation)');
+        $('#gql_p_name').val('');
+        $('#gql_p_price').val('0');
+        $('#gql_p_qty').val('1');
+        $('#gql_p_discount').val('0');
+        $('#gql_p_status').val('1');
+        $('#gql_p_images').val('');
+        $('#gql_p_desc').val('');
+        $('#gqlProductModalError').addClass('d-none').text('');
+        loadGqlCategoryOptions().always(function () {
+            $('#gqlProductModal').modal('show');
+        });
+    }
+
+    function openEditProductGqlModal(p) {
+        editingProductId = p.productId;
+        $('#gqlProductModalTitle').text('Cập nhật Product #' + p.productId);
+        $('#gql_p_name').val(p.productName);
+        $('#gql_p_price').val(p.unitPrice);
+        $('#gql_p_qty').val(p.quantity);
+        $('#gql_p_discount').val(p.discount);
+        $('#gql_p_status').val(String(p.status));
+        $('#gql_p_images').val(p.images || '');
+        $('#gql_p_desc').val(p.description || '');
+        $('#gqlProductModalError').addClass('d-none').text('');
+        loadGqlCategoryOptions(p.category ? p.category.categoryId : null).always(function () {
+            $('#gqlProductModal').modal('show');
+        });
+    }
+
+    function deleteProductGql(id) {
+        if (!confirm('Bạn có chắc muốn xóa Product này?')) return;
+        var mutation = 'mutation($id: ID!) { deleteProduct(id: $id) }';
+        postGraphQL(mutation, { id: id })
+            .done(function (res) {
+                if (res.errors && res.errors.length > 0) {
+                    showGqlProdAlert('danger', res.errors[0].message);
+                    return;
+                }
+                showGqlProdAlert('success', 'Xóa Product thành công qua GraphQL!');
+                loadProductsGql(prodCurrentPage);
+            })
+            .fail(function (xhr) {
+                showGqlProdAlert('danger', 'Lỗi kết nối GraphQL (HTTP ' + xhr.status + ')');
+            });
+    }
+
+    $(document).ready(function () {
+        loadProductsGql(0);
+
+        $('#gqlProductSearchForm').on('submit', function (e) {
+            e.preventDefault();
+            prodKeyword = $.trim($('#gqlProdKeyword').val());
+            loadProductsGql(0);
+        });
+
+        $('#gqlProdResetBtn').on('click', function () {
+            $('#gqlProdKeyword').val('');
+            prodKeyword = '';
+            loadProductsGql(0);
+        });
+
+        $('#gqlProductForm').on('submit', function (e) {
+            e.preventDefault();
+            var name = $.trim($('#gql_p_name').val());
+            var categoryId = $('#gql_p_category').val();
+            var unitPrice = parseFloat($('#gql_p_price').val());
+            var quantity = parseInt($('#gql_p_qty').val(), 10);
+            var discount = parseFloat($('#gql_p_discount').val() || '0');
+            var status = parseInt($('#gql_p_status').val(), 10);
+            var images = $.trim($('#gql_p_images').val());
+            var description = $.trim($('#gql_p_desc').val());
+
+            if (!name || !categoryId || isNaN(unitPrice) || unitPrice < 0 || isNaN(quantity) || quantity < 0) {
+                $('#gqlProductModalError').removeClass('d-none').text('Vui lòng nhập đúng tên, Category, giá >= 0 và số lượng >= 0.');
+                return;
+            }
+
+            var input = {
+                productName: name,
+                categoryId: categoryId,
+                unitPrice: unitPrice,
+                quantity: quantity,
+                discount: isNaN(discount) ? 0 : discount,
+                status: status,
+                images: images || null,
+                description: description
+            };
+
+            var req = editingProductId === null
+                ? postGraphQL('mutation($input: ProductInput!) { createProduct(input: $input) { productId productName } }', { input: input })
+                : postGraphQL('mutation($id: ID!, $input: ProductInput!) { updateProduct(id: $id, input: $input) { productId productName } }', { id: editingProductId, input: input });
+
+            req.done(function (res) {
+                if (res.errors && res.errors.length > 0) {
+                    $('#gqlProductModalError').removeClass('d-none').text(res.errors[0].message);
+                    return;
+                }
+                $('#gqlProductModal').modal('hide');
+                showGqlProdAlert('success', editingProductId === null ? 'Thêm Product thành công!' : 'Cập nhật Product thành công!');
+                loadProductsGql(prodCurrentPage);
+            }).fail(function (xhr) {
+                $('#gqlProductModalError').removeClass('d-none').text('Lỗi kết nối GraphQL (HTTP ' + xhr.status + ')');
+            });
+        });
+    });
+</script>
+</th:block>
+</body>
+</html>

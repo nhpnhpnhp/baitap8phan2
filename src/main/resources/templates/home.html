@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="vi"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head>
+    <title>Trang chủ - Sản phẩm (GraphQL)</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Danh sách Product (GraphQL + AJAX)</h1>
+            <p class="text-muted mb-0">Mặc định hiển thị tất cả sản phẩm theo giá tăng dần và lọc theo Category không reload trang.</p>
+        </div>
+        <span class="badge text-bg-primary fs-6">Tổng: <span id="homeProductCount">0</span> sản phẩm</span>
+    </div>
+
+    <div id="homeAlert" class="alert d-none" role="alert"></div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label for="categoryFilter" class="form-label fw-medium">Lọc theo Category (GraphQL Query)</label>
+                    <select id="categoryFilter" class="form-select">
+                        <option value="">-- Tất cả Category (giá tăng dần) --</option>
+                    </select>
+                </div>
+                <div class="col-md-7">
+                    <div id="categoryButtons" class="d-flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Hình ảnh</th>
+                    <th>Tên sản phẩm</th>
+                    <th>Category</th>
+                    <th>Giá (VND)</th>
+                    <th>Số lượng</th>
+                    <th>Giảm giá</th>
+                    <th>Trạng thái</th>
+                </tr>
+                </thead>
+                <tbody id="homeProductTableBody"></tbody>
+            </table>
+        </div>
+        <div id="homeEmptyState" class="p-4 text-center text-muted d-none">
+            Không có sản phẩm nào phù hợp.
+        </div>
+    </div>
+</div>
+
+<th:block layout:fragment="scripts">
+<script th:inline="javascript">
+    var contextPath = /*[[@{/}]]*/ '/';
+    if (contextPath === '/') {
+        contextPath = '';
+    } else if (contextPath.endsWith('/')) {
+        contextPath = contextPath.slice(0, -1);
+    }
+
+    function showHomeAlert(type, message) {
+        var box = $('#homeAlert');
+        box.removeClass('d-none alert-success alert-danger').addClass('alert-' + type).text(message);
+    }
+
+    function hideHomeAlert() {
+        $('#homeAlert').addClass('d-none').text('');
+    }
+
+    function resolveImageUrl(path) {
+        if (!path) return null;
+        if (path.indexOf('http://') === 0 || path.indexOf('https://') === 0) {
+            return path;
+        }
+        return contextPath + '/uploads/' + encodeURIComponent(path);
+    }
+
+    function callGraphQL(query, variables, onSuccess) {
+        $.ajax({
+            url: contextPath + '/graphql',
+            type: 'POST',
+            contentType: 'application/json',
+            dataType: 'json',
+            data: JSON.stringify({ query: query, variables: variables || {} }),
+            success: function (res) {
+                if (res.errors && res.errors.length > 0) {
+                    showHomeAlert('danger', res.errors[0].message || 'Lỗi GraphQL');
+                    return;
+                }
+                hideHomeAlert();
+                onSuccess(res.data);
+            },
+            error: function (xhr) {
+                showHomeAlert('danger', 'Không thể kết nối GraphQL server (HTTP ' + xhr.status + ')');
+            }
+        });
+    }
+
+    function loadHomeCategories() {
+        var query = 'query { categories { categoryId categoryName icon } }';
+        callGraphQL(query, {}, function (data) {
+            var list = data.categories || [];
+            var select = $('#categoryFilter');
+            var btns = $('#categoryButtons');
+            select.find('option:not(:first)').remove();
+            btns.empty();
+
+            var allBtn = $('<button type="button" class="btn btn-sm btn-primary active">Tất cả</button>');
+            allBtn.on('click', function () {
+                select.val('');
+                setActiveCategoryButton('');
+                loadProductsSortedByPrice();
+            });
+            btns.append(allBtn);
+
+            list.forEach(function (cat) {
+                var opt = $('<option>').val(cat.categoryId).text(cat.categoryName);
+                select.append(opt);
+
+                var btn = $('<button type="button" class="btn btn-sm btn-outline-primary"></button>')
+                    .attr('data-category-id', cat.categoryId)
+                    .text(cat.categoryName);
+                btn.on('click', function () {
+                    select.val(cat.categoryId);
+                    setActiveCategoryButton(String(cat.categoryId));
+                    loadProductsByCategory(cat.categoryId);
+                });
+                btns.append(btn);
+            });
+        });
+    }
+
+    function setActiveCategoryButton(catId) {
+        $('#categoryButtons button').each(function () {
+            var id = $(this).attr('data-category-id') || '';
+            if (id === String(catId)) {
+                $(this).removeClass('btn-outline-primary').addClass('btn-primary active');
+            } else {
+                $(this).removeClass('btn-primary active').addClass('btn-outline-primary');
+            }
+        });
+    }
+
+    function loadProductsSortedByPrice() {
+        var query = 'query { productsSortedByPrice { productId productName quantity unitPrice images discount status category { categoryId categoryName } } }';
+        callGraphQL(query, {}, function (data) {
+            renderHomeProducts(data.productsSortedByPrice || []);
+        });
+    }
+
+    function loadProductsByCategory(categoryId) {
+        var query = 'query ($catId: ID!) { productsByCategory(categoryId: $catId) { productId productName quantity unitPrice images discount status category { categoryId categoryName } } }';
+        callGraphQL(query, { catId: categoryId }, function (data) {
+            renderHomeProducts(data.productsByCategory || []);
+        });
+    }
+
+    function renderHomeProducts(list) {
+        var tbody = $('#homeProductTableBody');
+        var empty = $('#homeEmptyState');
+        tbody.empty();
+        $('#homeProductCount').text(list.length);
+
+        if (list.length === 0) {
+            empty.removeClass('d-none');
+            return;
+        }
+        empty.addClass('d-none');
+
+        list.forEach(function (p) {
+            var tr = $('<tr>');
+            tr.append($('<td>').text(p.productId));
+
+            var imgTd = $('<td>');
+            var imgUrl = resolveImageUrl(p.images);
+            if (imgUrl) {
+                imgTd.append($('<img>').attr('src', imgUrl).attr('alt', p.productName)
+                    .css({ width: '48px', height: '48px', objectFit: 'cover' }).addClass('rounded border'));
+            } else {
+                imgTd.append($('<span class="text-muted small">-</span>'));
+            }
+            tr.append(imgTd);
+
+            tr.append($('<td class="fw-semibold">').text(p.productName));
+            tr.append($('<td>').text(p.category ? p.category.categoryName : '-'));
+            tr.append($('<td class="text-primary fw-semibold">').text(Number(p.unitPrice).toLocaleString('vi-VN')));
+            tr.append($('<td>').text(p.quantity));
+            tr.append($('<td>').text(p.discount + '%'));
+
+            var statusBadge = p.status === 1
+                ? $('<span class="badge text-bg-success">Hoạt động</span>')
+                : $('<span class="badge text-bg-secondary">Khóa</span>');
+            tr.append($('<td>').append(statusBadge));
+
+            tbody.append(tr);
+        });
+    }
+
+    $(document).ready(function () {
+        loadHomeCategories();
+        loadProductsSortedByPrice();
+
+        $('#categoryFilter').on('change', function () {
+            var val = $(this).val();
+            setActiveCategoryButton(val);
+            if (!val) {
+                loadProductsSortedByPrice();
+            } else {
+                loadProductsByCategory(val);
+            }
+        });
+    });
+</script>
+</th:block>
+</body>
+</html>

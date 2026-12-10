@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<body>
+<header th:fragment="header">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" th:href="@{/}">Shop AJAX &amp; GraphQL</a>
+
+            <div class="d-flex align-items-center gap-3 order-lg-last">
+                <div class="d-flex align-items-center gap-2 text-white">
+                    <img th:src="@{/images/at.jpg}"
+                         alt="Nguyễn Hồ Phát"
+                         class="rounded-circle student-avatar">
+                    <div class="lh-sm small d-none d-sm-block">
+                        <div class="fw-semibold">Nguyễn Hồ Phát</div>
+                        <div class="opacity-75">MSSV: 23133054</div>
+                    </div>
+                </div>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                        aria-controls="mainNav" aria-expanded="false" aria-label="Mở menu">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+            </div>
+
+            <div class="collapse navbar-collapse" id="mainNav">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/}">Home (GraphQL)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/rest/categories}">Category (REST AJAX)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/rest/products}">Product (REST AJAX)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/graphql-ui/categories}">Category (GraphQL)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/graphql-ui/products}">Product (GraphQL)</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" th:href="@{/graphiql}" target="_blank">GraphiQL</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+</header>
+</body>
+</html>

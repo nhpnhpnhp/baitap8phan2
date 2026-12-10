@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/main}">
+<head>
+    <title>Quản lý Category (GraphQL)</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Quản lý Category (GraphQL + AJAX)</h1>
+            <p class="text-muted mb-0">Tìm kiếm, phân trang và CRUD Category qua endpoint <code>POST /graphql</code>.</p>
+        </div>
+        <button type="button" class="btn btn-success" onclick="openCreateCategoryModal()">+ Thêm Category (GraphQL)</button>
+    </div>
+
+    <div id="gqlCategoryAlert" class="alert d-none" role="alert"></div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form id="gqlCategorySearchForm" class="row g-2 align-items-end">
+                <div class="col-md-7">
+                    <label for="gqlCatKeyword" class="form-label fw-medium">Tìm kiếm Category</label>
+                    <input type="text" id="gqlCatKeyword" class="form-control" placeholder="Nhập tên Category...">
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary">Tìm kiếm</button>
+                </div>
+                <div class="col-auto">
+                    <button type="button" id="gqlCatResetBtn" class="btn btn-outline-secondary">Xóa lọc</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Tên danh mục</th>
+                    <th>Icon</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+                </thead>
+                <tbody id="gqlCategoryBody"></tbody>
+            </table>
+        </div>
+        <div id="gqlCategoryEmpty" class="p-4 text-center text-muted d-none">
+            Không tìm thấy Category phù hợp.
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+        <span class="text-muted small">
+            Tổng: <strong id="gqlCatTotal">0</strong> bản ghi | Trang <strong id="gqlCatPageInfo">0/0</strong>
+        </span>
+        <ul class="pagination pagination-sm mb-0" id="gqlCatPagination"></ul>
+    </div>
+
+    <!-- Modal Thêm / Sửa -->
+    <div class="modal fade" tabindex="-1" id="gqlCategoryModal" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form id="gqlCategoryForm">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="gqlCategoryModalTitle">Thêm Category</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="gqlCategoryModalError" class="alert alert-danger d-none py-2 small"></div>
+                        <input type="hidden" id="gql_cat_id">
+                        <div class="mb-3">
+                            <label for="gql_cat_name" class="form-label fw-medium">Tên Category <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="gql_cat_name" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="gql_cat_icon" class="form-label fw-medium">Icon (tên file hoặc URL)</label>
+                            <input type="text" class="form-control" id="gql_cat_icon" placeholder="VD: icon.png hoặc https://...">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                        <button type="submit" class="btn btn-primary">Lưu</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<th:block layout:fragment="scripts">
+<script th:inline="javascript">
+    var contextPath = /*[[@{/}]]*/ '/';
+    if (contextPath === '/') {
+        contextPath = '';
+    } else if (contextPath.endsWith('/')) {
+        contextPath = contextPath.slice(0, -1);
+    }
+
+    var currentPage = 0;
+    var pageSize = 5;
+    var currentKeyword = '';
+    var editingCategoryId = null;
+
+    function showGqlCatAlert(type, msg) {
+        $('#gqlCategoryAlert').removeClass('d-none alert-success alert-danger').addClass('alert-' + type).text(msg);
+    }
+
+    function postGraphQL(query, variables) {
+        return $.ajax({
+            url: contextPath + '/graphql',
+            type: 'POST',
+            contentType: 'application/json',
+            dataType: 'json',
+            data: JSON.stringify({ query: query, variables: variables || {} })
+        });
+    }
+
+    function loadCategoriesGql(page) {
+        currentPage = page;
+        var query = 'query($keyword: String, $page: Int, $size: Int) { ' +
+            'searchCategories(keyword: $keyword, page: $page, size: $size) { ' +
+            'content { categoryId categoryName icon } totalElements totalPages number size } }';
+
+        postGraphQL(query, { keyword: currentKeyword, page: currentPage, size: pageSize })
+            .done(function (res) {
+                if (res.errors && res.errors.length > 0) {
+                    showGqlCatAlert('danger', res.errors[0].message);
+                    return;
+                }
+                var pageData = res.data.searchCategories;
+                renderCategoryTable(pageData);
+            })
+            .fail(function (xhr) {
+                showGqlCatAlert('danger', 'Lỗi kết nối GraphQL (HTTP ' + xhr.status + ')');
+            });
+    }
+
+    function renderCategoryTable(pageData) {
+        var tbody = $('#gqlCategoryBody');
+        var empty = $('#gqlCategoryEmpty');
+        tbody.empty();
+
+        var list = pageData.content || [];
+        $('#gqlCatTotal').text(pageData.totalElements);
+        var displayPage = pageData.totalPages > 0 ? (pageData.number + 1) : 0;
+        $('#gqlCatPageInfo').text(displayPage + '/' + pageData.totalPages);
+
+        if (list.length === 0) {
+            empty.removeClass('d-none');
+        } else {
+            empty.addClass('d-none');
+            list.forEach(function (cat) {
+                var tr = $('<tr>');
+                tr.append($('<td>').text(cat.categoryId));
+                tr.append($('<td class="fw-semibold">').text(cat.categoryName));
+                tr.append($('<td class="text-muted small">').text(cat.icon || '-'));
+
+                var tdAct = $('<td class="text-end text-nowrap">');
+                var editBtn = $('<button type="button" class="btn btn-sm btn-warning me-1">Sửa</button>');
+                editBtn.on('click', function () {
+                    openEditCategoryModal(cat);
+                });
+                var delBtn = $('<button type="button" class="btn btn-sm btn-danger">Xóa</button>');
+                delBtn.on('click', function () {
+                    deleteCategoryGql(cat.categoryId);
+                });
+                tdAct.append(editBtn).append(delBtn);
+                tr.append(tdAct);
+                tbody.append(tr);
+            });
+        }
+
+        renderCategoryPagination(pageData.number, pageData.totalPages);
+    }
+
+    function renderCategoryPagination(activePage, totalPages) {
+        var ul = $('#gqlCatPagination');
+        ul.empty();
+        if (totalPages <= 1) return;
+
+        for (var i = 0; i < totalPages; i++) {
+            (function (idx) {
+                var li = $('<li class="page-item">').toggleClass('active', idx === activePage);
+                var a = $('<a class="page-link" href="#"></a>').text(idx + 1);
+                a.on('click', function (e) {
+                    e.preventDefault();
+                    loadCategoriesGql(idx);
+                });
+                li.append(a);
+                ul.append(li);
+            })(i);
+        }
+    }
+
+    function openCreateCategoryModal() {
+        editingCategoryId = null;
+        $('#gqlCategoryModalTitle').text('Thêm Category (GraphQL Mutation)');
+        $('#gql_cat_id').val('');
+        $('#gql_cat_name').val('');
+        $('#gql_cat_icon').val('');
+        $('#gqlCategoryModalError').addClass('d-none').text('');
+        $('#gqlCategoryModal').modal('show');
+    }
+
+    function openEditCategoryModal(cat) {
+        editingCategoryId = cat.categoryId;
+        $('#gqlCategoryModalTitle').text('Cập nhật Category #' + cat.categoryId);
+        $('#gql_cat_id').val(cat.categoryId);
+        $('#gql_cat_name').val(cat.categoryName);
+        $('#gql_cat_icon').val(cat.icon || '');
+        $('#gqlCategoryModalError').addClass('d-none').text('');
+        $('#gqlCategoryModal').modal('show');
+    }
+
+    function deleteCategoryGql(id) {
+        if (!confirm('Bạn có chắc muốn xóa Category này?')) return;
+        var mutation = 'mutation($id: ID!) { deleteCategory(id: $id) }';
+        postGraphQL(mutation, { id: id })
+            .done(function (res) {
+                if (res.errors && res.errors.length > 0) {
+                    showGqlCatAlert('danger', res.errors[0].message);
+                    return;
+                }
+                showGqlCatAlert('success', 'Xóa Category thành công qua GraphQL!');
+                loadCategoriesGql(currentPage);
+            })
+            .fail(function (xhr) {
+                showGqlCatAlert('danger', 'Lỗi kết nối GraphQL (HTTP ' + xhr.status + ')');
+            });
+    }
+
+    $(document).ready(function () {
+        loadCategoriesGql(0);
+
+        $('#gqlCategorySearchForm').on('submit', function (e) {
+            e.preventDefault();
+            currentKeyword = $.trim($('#gqlCatKeyword').val());
+            loadCategoriesGql(0);
+        });
+
+        $('#gqlCatResetBtn').on('click', function () {
+            $('#gqlCatKeyword').val('');
+            currentKeyword = '';
+            loadCategoriesGql(0);
+        });
+
+        $('#gqlCategoryForm').on('submit', function (e) {
+            e.preventDefault();
+            var name = $.trim($('#gql_cat_name').val());
+            var icon = $.trim($('#gql_cat_icon').val());
+            if (!name) {
+                $('#gqlCategoryModalError').removeClass('d-none').text('Vui lòng nhập tên Category.');
+                return;
+            }
+
+            var input = { categoryName: name, icon: icon || null };
+            var req = editingCategoryId === null
+                ? postGraphQL('mutation($input: CategoryInput!) { createCategory(input: $input) { categoryId categoryName } }', { input: input })
+                : postGraphQL('mutation($id: ID!, $input: CategoryInput!) { updateCategory(id: $id, input: $input) { categoryId categoryName } }', { id: editingCategoryId, input: input });
+
+            req.done(function (res) {
+                if (res.errors && res.errors.length > 0) {
+                    $('#gqlCategoryModalError').removeClass('d-none').text(res.errors[0].message);
+                    return;
+                }
+                $('#gqlCategoryModal').modal('hide');
+                showGqlCatAlert('success', editingCategoryId === null ? 'Thêm Category thành công!' : 'Cập nhật Category thành công!');
+                loadCategoriesGql(currentPage);
+            }).fail(function (xhr) {
+                $('#gqlCategoryModalError').removeClass('d-none').text('Lỗi kết nối GraphQL (HTTP ' + xhr.status + ')');
+            });
+        });
+    });
+</script>
+</th:block>
+</body>
+</html>
